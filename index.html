@@ -75,7 +75,7 @@ try{const raw=localStorage.getItem(KEY);if(raw){const x=JSON.parse(raw);S={prods
    Para compartir datos entre personas/dispositivos, reemplaza null por la configuración de tu proyecto Firebase:
    const FIREBASE_CONFIG={apiKey:"...",authDomain:"...",projectId:"...",appId:"..."};
    Si se deja en null, la app guarda solo en este navegador. */
-const FIREBASE_CONFIG=null;
+const FIREBASE_CONFIG={apiKey:"AIzaSyAzq11xBTcPjFtA5kDqLG8Egh9tMuYlZuQ",authDomain:"pedidos-karnivoras2.firebaseapp.com",projectId:"pedidos-karnivoras2",storageBucket:"pedidos-karnivoras2.firebasestorage.app",messagingSenderId:"474213870694",appId:"1:474213870694:web:1ef10cb3f52d7ec47051a7"};
 let CLOUD=false;
 function subirTodo(){const w=[col.doc('cfg').set({prods:S.prods})];for(const m of [S.cli,S.ped,S.gas])for(const id in m)w.push(col.doc(id).set(m[id]));return Promise.all(w)}
 function entrar(){$('#lerr').textContent='';firebase.auth().signInWithEmailAndPassword($('#lem').value.trim(),$('#lpw').value).catch(()=>{$('#lerr').textContent='Correo o contraseña incorrectos.'})}
