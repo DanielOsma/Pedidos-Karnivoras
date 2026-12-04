@@ -42,9 +42,13 @@ pre{white-space:pre-wrap;background:var(--bg);border:1px solid var(--bd);border-
 </head>
 <body>
 <div id="warn">No se pudo guardar en este navegador (¿modo privado o almacenamiento lleno?). Los datos se perderán al cerrar la página. Descarga un respaldo.</div>
-<header><h1>🥩 Pedidos de Carnes</h1><nav id="nav"></nav><div class="acts noprint" style="margin:0 0 6px"><button class="s" onclick="respaldo()">💾 Descargar respaldo</button><label style="margin:0"><span style="display:inline-block;border:1px solid var(--bd);border-radius:8px;padding:4px 9px;cursor:pointer;font-size:13px;color:var(--tx)">📂 Restaurar respaldo</span><input type="file" accept=".json" onchange="restaurar(event)" style="display:none"></label></div></header>
+<header><h1>🥩 Pedidos de Carnes</h1><nav id="nav"></nav><div class="acts noprint" style="margin:0 0 6px"><button class="s" onclick="respaldo()">💾 Descargar respaldo</button><label style="margin:0"><span style="display:inline-block;border:1px solid var(--bd);border-radius:8px;padding:4px 9px;cursor:pointer;font-size:13px;color:var(--tx)">📂 Restaurar respaldo</span><input type="file" accept=".json" onchange="restaurar(event)" style="display:none"></label><button id="salir" class="s" style="display:none" onclick="salir()">Cerrar sesión</button></div></header>
 <main id="app"></main>
+<div id="login" style="position:fixed;inset:0;background:var(--bg);z-index:30;display:none;align-items:center;justify-content:center;padding:16px"><div class="card" style="max-width:340px;width:100%"><h1>🥩 Pedidos de Carnes</h1><label>Correo</label><input id="lem" type="email" autocomplete="username"><label>Contraseña</label><input id="lpw" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')entrar()"><div id="lerr" style="color:var(--ac);font-size:13px;min-height:18px;margin-top:6px"></div><button class="p" style="width:100%" onclick="entrar()">Entrar</button></div></div>
 <div id="modal"><div id="mbox"></div></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const $=s=>document.querySelector(s);
@@ -66,8 +70,21 @@ const KEY='pedidos_carnes_v1';
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(S));return Promise.resolve()}catch(e){console.error(e);$('#warn').style.display='block';return Promise.reject(e)}}
 col={doc:()=>({set:()=>persist(),delete:()=>persist()})};
 try{const raw=localStorage.getItem(KEY);if(raw){const x=JSON.parse(raw);S={prods:x.prods||S.prods,cli:x.cli||{},ped:x.ped||{},gas:x.gas||{}}}if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){console.error(e);$('#warn').style.display='block'}
+
+/* ====== NUBE (Firebase) ====== 
+   Para compartir datos entre personas/dispositivos, reemplaza null por la configuración de tu proyecto Firebase:
+   const FIREBASE_CONFIG={apiKey:"...",authDomain:"...",projectId:"...",appId:"..."};
+   Si se deja en null, la app guarda solo en este navegador. */
+const FIREBASE_CONFIG=null;
+let CLOUD=false;
+function subirTodo(){const w=[col.doc('cfg').set({prods:S.prods})];for(const m of [S.cli,S.ped,S.gas])for(const id in m)w.push(col.doc(id).set(m[id]));return Promise.all(w)}
+function entrar(){$('#lerr').textContent='';firebase.auth().signInWithEmailAndPassword($('#lem').value.trim(),$('#lpw').value).catch(()=>{$('#lerr').textContent='Correo o contraseña incorrectos.'})}
+function salir(){firebase.auth().signOut()}
+(function initCloud(){if(!FIREBASE_CONFIG)return;const w=$('#warn');if(!window.firebase){w.textContent='No se pudo cargar Firebase. Revisa tu conexión a internet.';w.style.display='block';return}
+CLOUD=true;col=null;firebase.initializeApp(FIREBASE_CONFIG);const auth=firebase.auth(),db=firebase.firestore();db.enablePersistence({synchronizeTabs:true}).catch(()=>{});let unsub=null;
+auth.onAuthStateChanged(u=>{if(unsub){unsub();unsub=null}if(u){w.style.display='none';$('#login').style.display='none';$('#salir').style.display='inline-block';col=db.collection('negocio');unsub=col.onSnapshot(ingest,e=>{console.error(e);w.textContent='Sin permiso o sin conexión con la nube.';w.style.display='block'})}else{col=null;S={prods:S.prods,cli:{},ped:{},gas:{}};$('#salir').style.display='none';$('#login').style.display='flex';render(true)}})})();
 function respaldo(){const b=new Blob([JSON.stringify(S,null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='respaldo-pedidos-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-function restaurar(ev){const f=ev.target.files[0];if(!f)return;f.text().then(t=>{try{const x=JSON.parse(t);if(!x||typeof x!=='object'||!x.ped||!x.cli)throw 0;if(!confirm('Esto reemplaza TODOS los datos de este dispositivo por los del respaldo. ¿Continuar?'))return;S={prods:x.prods||S.prods,cli:x.cli,ped:x.ped,gas:x.gas||{}};persist();render(true);alert('Respaldo restaurado.')}catch(e){alert('El archivo no es un respaldo válido.')}ev.target.value=''})}
+function restaurar(ev){const f=ev.target.files[0];if(!f)return;f.text().then(t=>{try{const x=JSON.parse(t);if(!x||typeof x!=='object'||!x.ped||!x.cli)throw 0;if(!confirm('Esto cargará los datos del respaldo (en modo nube se suben y se comparten con todos). ¿Continuar?'))return;S={prods:x.prods||S.prods,cli:x.cli,ped:x.ped,gas:x.gas||{}};(CLOUD?subirTodo():persist()).then(()=>{render(true);alert('Respaldo restaurado.')})}catch(e){alert('El archivo no es un respaldo válido.')}ev.target.value=''})}
 
 /* ---------- cálculos ---------- */
 const lineQty=(o,i)=>i.real==null?num(i.kg):num(i.real);
